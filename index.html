@@ -1150,7 +1150,7 @@ document.getElementById('addSalaryChange').onclick = () => {
 
 function renderSettingsHints(){
   const todaySalary = salaryForDate(ymd(new Date()));
-  document.getElementById('currentSalary').value = todaySalary > 0 ? fmtMoney(todaySalary) : '';
+  if(document.activeElement!==document.getElementById('currentSalary')) document.getElementById('currentSalary').value = todaySalary > 0 ? String(todaySalary) : '';
   const wd = computeWorkdays(state.year, state.month);
   const hpd = Number(settings.hoursPerDay||8);
   const monthName = new Date(state.year,state.month,1).toLocaleDateString('ru-RU',{month:'long'});
@@ -1179,9 +1179,9 @@ function renderSettingsHints(){
 document.getElementById('saveSettings').onclick = () => {
   const currentRaw=document.getElementById('currentSalary').value.replace(/\s/g,'').replace(',','.');
   const current=Number(currentRaw), pct=Number(document.getElementById('nightPercent').value), nh=Number(document.getElementById('nightDefaultHours').value);
-  if(!Number.isFinite(current)||current<=0||!Number.isFinite(pct)||pct<20||!Number.isFinite(nh)||nh<0.5||nh>8){toast('Проверьте оклад и параметры ночной смены');return;}
+  if((currentRaw!==''&&(!Number.isFinite(current)||current<=0))||!Number.isFinite(pct)||pct<20||!Number.isFinite(nh)||nh<0.5||nh>8){toast('Проверьте оклад и параметры ночной смены');return;}
   const now=ymd(new Date());
-  if(current!==salaryForDate(now)){settings.salaryChanges=settings.salaryChanges.filter(e=>e.date!==now);settings.salaryChanges.push({date:now,salary:current});normalizeSalaryChanges();}
+  if(currentRaw!==''&&current!==salaryForDate(now)){settings.salaryChanges=settings.salaryChanges.filter(e=>e.date!==now);settings.salaryChanges.push({date:now,salary:current});normalizeSalaryChanges();}
   settings.nightPercent=pct;settings.nightDefaultHours=nh;settings.summaryFields=[...document.querySelectorAll('[data-summary]:checked')].map(e=>e.dataset.summary);
   const salaryStr = document.getElementById('salary').value.trim();
   settings.salary = salaryStr === '' ? null : Number(salaryStr);
