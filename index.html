@@ -476,7 +476,7 @@ body.no-scroll{overflow:hidden;height:100vh}
     </div>
 
     <div class="card">
-      <h2 id="day-title">Записи дня</h2>
+      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h2 id="day-title">Записи дня</h2><button class="btn" id="nightToggle" aria-pressed="false">🌙 Ночная</button></div><label id="nightHoursField" class="field" hidden><span class="lbl">Ночных часов (22:00–06:00)</span><input id="nightHours" type="number" min="0.5" max="8" step="0.5"></label>
       <div id="day-list"></div>
     </div>
 
@@ -490,7 +490,7 @@ body.no-scroll{overflow:hidden;height:100vh}
       <div class="grid-2 salary-main-grid">
         <label class="field">
           <span class="lbl">Оклад, действующий сегодня, ₽</span>
-          <input id="currentSalary" readonly>
+          <input id="currentSalary" inputmode="decimal"><span class="hint">Изменение действует с сегодняшней даты после сохранения.</span>
         </label>
         <label class="field">
           <span class="lbl">Часов в смену</span>
@@ -573,7 +573,7 @@ body.no-scroll{overflow:hidden;height:100vh}
       </div>
     </details>
 
-    <div class="row" style="margin-top:4px">
+    <details class="card settings-details"><summary>Ночные смены</summary><div class="settings-details-body"><label class="field"><span class="lbl">Доплата, %</span><input id="nightPercent" type="number" min="20" step="1"></label><label class="field"><span class="lbl">Ночных часов по умолчанию</span><input id="nightDefaultHours" type="number" min="0.5" max="8" step="0.5"></label><div class="hint">Изменение процента применяется к новым отметкам.</div></div></details><details class="card settings-details"><summary>Отображение итогов месяца</summary><div class="settings-details-body" id="summaryOptions"></div></details><div class="row" style="margin-top:4px">
       <button class="btn primary block" id="saveSettings">Сохранить настройки</button>
     </div>
     <div class="row" style="margin-top:10px">
@@ -701,9 +701,14 @@ function daysSince(iso){ if(!iso) return Infinity; return Math.floor((Date.now()
 
 /* default settings — workdays больше не хранится отдельно: считается на лету для нужного месяца.
    overtimeMode: 'flat' = все часы в будний день ×1.5; 'progressive' = первые 2ч ×1.5, дальше ×2.0 */
-const defaultSettings = { salary:null, hoursPerDay:8, avgDaily:null, overtimeMode:'progressive', salaryChanges:[] };
+const SUMMARY_FIELDS={base:'Оклад',work:'Подработки',night:'Доплата за ночные смены',vac:'Отпускные',days:'Норма рабочих дней',hours:'Норма рабочих часов',rate:'Часовая ставка',workH:'Часы подработок',nightCount:'Количество ночных смен',nightH:'Количество ночных часов',vacDays:'Дни отпуска',offH:'Часы отгулов',off:'Вычет за отгулы',advance:'Полученный аванс'};
+const defaultSettings = { nightPercent:20, nightDefaultHours:8, summaryFields:['base','work','vac','advance'], salary:null, hoursPerDay:8, avgDaily:null, overtimeMode:'progressive', salaryChanges:[] };
 const settings = Object.assign({}, defaultSettings, loadSettings());
 
+function nightEntries(y,m){return loadEntries().filter(e=>e.kind==='night'&&e.date.slice(0,7)===ymStr(y,m));}
+function nightPay(list){return list.reduce((sum,e)=>sum+Number(e.hours||0)*hourRateForDate(e.date)*Number(e.percent??20)/100,0);}
+function showSummary(k){return (Array.isArray(settings.summaryFields)?settings.summaryFields:defaultSettings.summaryFields).includes(k);}
+function syncExtraSettings(){document.getElementById('nightPercent').value=settings.nightPercent;document.getElementById('nightDefaultHours').value=settings.nightDefaultHours;document.getElementById('summaryOptions').innerHTML=Object.entries(SUMMARY_FIELDS).map(([k,v])=>`<label class="ot-option"><input type="checkbox" data-summary="${k}" ${showSummary(k)?'checked':''}> ${v}</label>`).join('');}
 function normalizeSalaryChanges(){
   const source = Array.isArray(settings.salaryChanges) ? settings.salaryChanges : [];
   const byDate = new Map();
@@ -895,7 +900,7 @@ function monthAccruals(y,m){
   const overtimePay = list
     .filter(e => e.kind === 'work')
     .reduce((sum, e) => sum + payForWorkEntry(e, hourRateForDate(e.date)), 0);
-  return monthBase(y,m) + overtimePay;
+  return monthBase(y,m) + overtimePay + nightPay(nightEntries(y,m));
 }
 // есть ли у месяца реальные данные (хоть одна запись) — нужно, чтобы
 // корректно усреднять только по месяцам, где пользователь вёл учёт.
@@ -982,12 +987,13 @@ function totalsForMonth(y,m){
   // totalBeforeAdvance — зарплата без отпускных до вычета уже полученного аванса.
   // total — остаток к выплате после аванса, без отпускных.
   // totalPayout — остаток вместе с отпускными, которые показываются отдельно.
-  const totalBeforeAdvance = base + payWork;
+  const nights=nightEntries(y,m), payNight=nightPay(nights), nightH=nights.reduce((n,e)=>n+Number(e.hours||0),0);
+  const totalBeforeAdvance = base + payWork + payNight;
   const total = totalBeforeAdvance - advance;
   const totalPayout = total + payVac;
 
   return {
-    workH, offH, rate, workdays,
+    workH, offH, rate, workdays, payNight, nightH, nightCount:nights.length,
     vacPaidDays: vacCalendarDays.length,
     vacWeekdays: vacWeekdays.length,
     vacHolidayDays: vacHolidayDays.length,
@@ -1010,9 +1016,9 @@ function monthEntriesList(y,m){
   return [...byDay.entries()].map(([d,items])=>{
     const label = `${String(d).padStart(2,'0')}.${String(m+1).padStart(2,'0')}.${y}`;
     const text = items.map(e=>{
-      const icon = e.kind==='work'?'🛠️':(e.kind==='offHours'?'⛔':'🏖️');
+      const icon = e.kind==='night'?'🌙':e.kind==='work'?'🛠️':(e.kind==='offHours'?'⛔':'🏖️');
       const hrs = e.kind==='vacation' ? '' : ` — ${fmtHours(e.hours)} ч`;
-      const title= e.kind==='work'?'Подработка':(e.kind==='offHours'?'Отгул':'Отпуск');
+      const title= e.kind==='night'?'Ночная смена':e.kind==='work'?'Подработка':(e.kind==='offHours'?'Отгул':'Отпуск');
       return `${icon} ${title}${hrs}`;
     }).join(', ');
     return { label, text };
@@ -1144,7 +1150,7 @@ document.getElementById('addSalaryChange').onclick = () => {
 
 function renderSettingsHints(){
   const todaySalary = salaryForDate(ymd(new Date()));
-  document.getElementById('currentSalary').value = todaySalary > 0 ? fmtMoney(todaySalary) : '';
+  if(document.activeElement!==document.getElementById('currentSalary')) document.getElementById('currentSalary').value = todaySalary > 0 ? String(todaySalary) : '';
   const wd = computeWorkdays(state.year, state.month);
   const hpd = Number(settings.hoursPerDay||8);
   const monthName = new Date(state.year,state.month,1).toLocaleDateString('ru-RU',{month:'long'});
@@ -1171,7 +1177,14 @@ function renderSettingsHints(){
 }
 
 document.getElementById('saveSettings').onclick = () => {
-  const salaryStr = document.getElementById('salary').value.trim();
+  const currentRaw=document.getElementById('currentSalary').value.replace(/\s/g,'').replace(',','.');
+  const current=Number(currentRaw), pct=Number(document.getElementById('nightPercent').value), nh=Number(document.getElementById('nightDefaultHours').value);
+  if((currentRaw!==''&&(!Number.isFinite(current)||current<=0))||!Number.isFinite(pct)||pct<20||!Number.isFinite(nh)||nh<0.5||nh>8){toast('Проверьте оклад и параметры ночной смены');return;}
+  const salaryStr = document.getElementById('salary').value.trim().replace(/\s/g,'').replace(',','.');
+  if(salaryStr!==''&&(!Number.isFinite(Number(salaryStr))||Number(salaryStr)<=0)){toast('Проверьте исходный оклад');return;}
+  const now=ymd(new Date());
+  if(currentRaw!==''&&current!==salaryForDate(now)){settings.salaryChanges=settings.salaryChanges.filter(e=>e.date!==now);settings.salaryChanges.push({date:now,salary:current});normalizeSalaryChanges();}
+  settings.nightPercent=pct;settings.nightDefaultHours=nh;settings.summaryFields=[...document.querySelectorAll('[data-summary]:checked')].map(e=>e.dataset.summary);
   settings.salary = salaryStr === '' ? null : Number(salaryStr);
   settings.hoursPerDay = Number(document.getElementById('hoursPerDay').value || 0);
   const a = document.getElementById('avgDaily').value.trim();
@@ -1179,6 +1192,7 @@ document.getElementById('saveSettings').onclick = () => {
   const otChecked = document.querySelector('input[name="overtimeMode"]:checked');
   settings.overtimeMode = otChecked ? otChecked.value : 'progressive';
   saveSettingsObj(settings);
+  renderSalaryChanges();
   renderDayDetails(state.selectedDate);
   renderHero();
   renderSettingsHints();
@@ -1349,6 +1363,7 @@ function renderCalendar(y,m){
   }
   for(let day=1; day<=n; day++){
     const dateISO=`${y}-${pad2(m+1)}-${pad2(day)}`;
+    const hasNight=entries.some(e=>e.date===dateISO&&e.kind==='night');
     const hasWork=entries.some(e=>e.date===dateISO && e.kind==='work');
     const hasLeave=entries.some(e=>e.date===dateISO && e.kind==='offHours');
     const hasVac=entries.some(e=>e.date===dateISO && e.kind==='vacation');
@@ -1364,6 +1379,7 @@ function renderCalendar(y,m){
     if(dateISO===state.selectedDate) btn.classList.add('selected');
 
     const dots = [
+      hasNight ? '<span style="color:#a78bfa;font-size:10px;line-height:1">☾</span>' : '',
       hasWork ? '<span class="dot work"></span>' : '',
       hasLeave ? '<span class="dot off"></span>' : '',
       hasVac ? '<span class="dot vac"></span>' : '',
@@ -1399,11 +1415,15 @@ function renderHero(){
   const t = totalsForMonth(state.year, state.month);
   document.getElementById('heroTotal').textContent = fmtMoney(t.total);
   const chips = [];
-  chips.push(`<span class="pill"><b>${fmtMoney(t.base)} ₽</b> база</span>`);
-  chips.push(`<span class="pill"><b>${t.rateLabel}</b> ставка за час</span>`);
-  if(t.payWork>0) chips.push(`<span class="pill work"><b>+${fmtMoney(t.payWork)} ₽</b> подработки</span>`);
-  if(t.offH>0) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.offDeduction)} ₽</b> отгул</span>`);
-  if(t.advance>0) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.advance)} ₽</b> аванс</span>`);
+  if(showSummary('base')) chips.push(`<span class="pill"><b>${fmtMoney(t.base)} ₽</b> база</span>`);
+  if(showSummary('rate')) chips.push(`<span class="pill"><b>${t.rateLabel}</b> ставка за час</span>`);
+  if(showSummary('work')) chips.push(`<span class="pill work"><b>+${fmtMoney(t.payWork)} ₽</b> подработки</span>`);
+  if(showSummary('off')) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.offDeduction)} ₽</b> отгул</span>`);
+  if(showSummary('advance')) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.advance)} ₽</b> аванс</span>`);
+  const extra={night:fmtMoney(t.payNight)+' ₽',days:t.workdays,hours:computeWorkHours(state.year,state.month)+' ч',workH:fmtHours(t.workH)+' ч',nightCount:t.nightCount,nightH:fmtHours(t.nightH)+' ч',vacDays:t.vacPaidDays,offH:fmtHours(t.offH)+' ч'};
+  Object.entries(extra).forEach(([k,v])=>{if(showSummary(k))chips.push(`<span class="pill">${SUMMARY_FIELDS[k]}: <b>${v}</b></span>`);});
+  chips.push(`<span class="pill">Всего начислено: <b>${fmtMoney(t.totalBeforeAdvance+t.payVac)} ₽</b></span>`);
+  chips.push(`<span class="pill">К выплате с отпускными: <b>${fmtMoney(t.totalPayout)} ₽</b></span>`);
   document.getElementById('heroBreakdown').innerHTML = chips.join('');
 
   const monthLabel = new Date(state.year,state.month,1)
@@ -1417,7 +1437,7 @@ function renderHero(){
   }
 
   const vacBox = document.getElementById('heroVacation');
-  if(t.payVac>0){
+  if(showSummary('vac')&&t.payVac>0){
     vacBox.style.display = 'flex';
     vacBox.innerHTML = `<span class="lbl">Отпускные (отдельно от итого)</span>
       <span class="amount-sm">${fmtMoney(t.payVac)} ₽</span>`;
@@ -1444,7 +1464,13 @@ document.getElementById('saveAdvance').onclick = () => {
 /* ================== DAY DETAILS ================== */
 function renderDayDetails(dateISO){
   const box=document.getElementById('day-list');
-  const list=loadEntries().filter(e=>e.date===dateISO);
+  const all=loadEntries();const night=all.find(e=>e.date===dateISO&&e.kind==='night');
+  const toggle=document.getElementById('nightToggle'), field=document.getElementById('nightHoursField'), inp=document.getElementById('nightHours');
+  toggle.setAttribute('aria-pressed',String(!!night));toggle.classList.toggle('primary',!!night);field.hidden=!night;field.style.display=night?"":"none";inp.value=night?.hours??settings.nightDefaultHours;
+  const refresh=()=>{renderDayDetails(dateISO);renderCalendar(state.year,state.month);renderHero();};
+  toggle.onclick=()=>{const entries=loadEntries().filter(e=>!(e.date===dateISO&&e.kind==='night'));if(!night)entries.push({id:makeId(),date:dateISO,kind:'night',hours:Number(settings.nightDefaultHours),percent:Number(settings.nightPercent)});saveEntries(entries);refresh();};
+  inp.onchange=()=>{const h=Number(inp.value);if(!Number.isFinite(h)||h<0.5||h>8){toast('От 0.5 до 8 ночных часов');inp.value=night?.hours??settings.nightDefaultHours;return;}const entries=loadEntries();const e=entries.find(e=>e.date===dateISO&&e.kind==='night');if(e){e.hours=h;saveEntries(entries);refresh();}};
+  const list=all.filter(e=>e.date===dateISO&&e.kind!=='night');
   const label=parseISO(dateISO).toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   document.getElementById('day-title').textContent = `Записи · ${label}`;
 
@@ -1477,6 +1503,7 @@ function renderDayDetails(dateISO){
   // Собираем и вставляем HTML один раз: box.innerHTML += (было раньше) пересоздаёт
   // все узлы внутри блока, из-за чего уже навешенные обработчики кнопок ✕ слетали
   // именно в праздничные дни — ровно тот баг, который здесь чинится.
+  if(night)html+=`<div class="notice info">🌙 ${fmtHours(night.hours)} ч · +${fmtMoney(nightPay([night]))} ₽ (${night.percent??20}%)</div>`;
   box.innerHTML = html;
   bindDeleteButtons();
 }
@@ -1673,6 +1700,7 @@ document.getElementById('btnImport').onclick=()=>{
         document.getElementById('hoursPerDay').value = settings.hoursPerDay;
         document.getElementById('avgDaily').value = settings.avgDaily ?? '';
         syncOvertimeRadios();
+        syncExtraSettings();
         renderSalaryChanges();
         renderSettingsHints();
       }
@@ -1726,7 +1754,7 @@ function renderArchive(){
   let html = `<h3 style="margin:14px 0 8px;font-size:15px">${head}</h3>`;
   html += `<div class="archive-totals" style="display:flex;flex-wrap:wrap;gap:8px">
     <span class="pill"><b>${fmtMoney(t.base)} ₽</b> база</span>
-    <span class="pill">${t.rateLabel} ставка</span>
+    <span class="pill">${t.rateLabel} ставка</span><span class="pill">🌙 ${fmtMoney(t.payNight)} ₽ (${fmtHours(t.nightH)} ч)</span>
     <span class="pill work"><b>${fmtMoney(t.payWork)} ₽</b> подработки (${fmtHours(t.workH)} ч)</span>
     <span class="pill bad">${fmtHours(t.offH)} ч отгул</span>
     ${t.advance>0 ? `<span class="pill bad"><b>−${fmtMoney(t.advance)} ₽</b> аванс</span>` : ''}
@@ -1765,6 +1793,7 @@ modal?.addEventListener('click', (e)=>{ if(e.target.matches('[data-close]')) clo
 archShowBtn?.addEventListener('click', renderArchive);
 
 /* ================== INIT ================== */
+syncExtraSettings();
 setTodayUi();
 renderCalendar(state.year,state.month);
 renderDayDetails(state.selectedDate);
