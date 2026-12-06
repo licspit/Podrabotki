@@ -1180,10 +1180,11 @@ document.getElementById('saveSettings').onclick = () => {
   const currentRaw=document.getElementById('currentSalary').value.replace(/\s/g,'').replace(',','.');
   const current=Number(currentRaw), pct=Number(document.getElementById('nightPercent').value), nh=Number(document.getElementById('nightDefaultHours').value);
   if((currentRaw!==''&&(!Number.isFinite(current)||current<=0))||!Number.isFinite(pct)||pct<20||!Number.isFinite(nh)||nh<0.5||nh>8){toast('Проверьте оклад и параметры ночной смены');return;}
+  const salaryStr = document.getElementById('salary').value.trim().replace(/\s/g,'').replace(',','.');
+  if(salaryStr!==''&&(!Number.isFinite(Number(salaryStr))||Number(salaryStr)<=0)){toast('Проверьте исходный оклад');return;}
   const now=ymd(new Date());
   if(currentRaw!==''&&current!==salaryForDate(now)){settings.salaryChanges=settings.salaryChanges.filter(e=>e.date!==now);settings.salaryChanges.push({date:now,salary:current});normalizeSalaryChanges();}
   settings.nightPercent=pct;settings.nightDefaultHours=nh;settings.summaryFields=[...document.querySelectorAll('[data-summary]:checked')].map(e=>e.dataset.summary);
-  const salaryStr = document.getElementById('salary').value.trim();
   settings.salary = salaryStr === '' ? null : Number(salaryStr);
   settings.hoursPerDay = Number(document.getElementById('hoursPerDay').value || 0);
   const a = document.getElementById('avgDaily').value.trim();
@@ -1465,10 +1466,10 @@ function renderDayDetails(dateISO){
   const box=document.getElementById('day-list');
   const all=loadEntries();const night=all.find(e=>e.date===dateISO&&e.kind==='night');
   const toggle=document.getElementById('nightToggle'), field=document.getElementById('nightHoursField'), inp=document.getElementById('nightHours');
-  toggle.setAttribute('aria-pressed',String(!!night));toggle.classList.toggle('primary',!!night);field.hidden=!night;inp.value=night?.hours??settings.nightDefaultHours;
+  toggle.setAttribute('aria-pressed',String(!!night));toggle.classList.toggle('primary',!!night);field.hidden=!night;field.style.display=night?"":"none";inp.value=night?.hours??settings.nightDefaultHours;
   const refresh=()=>{renderDayDetails(dateISO);renderCalendar(state.year,state.month);renderHero();};
   toggle.onclick=()=>{const entries=loadEntries().filter(e=>!(e.date===dateISO&&e.kind==='night'));if(!night)entries.push({id:makeId(),date:dateISO,kind:'night',hours:Number(settings.nightDefaultHours),percent:Number(settings.nightPercent)});saveEntries(entries);refresh();};
-  inp.onchange=()=>{const h=Number(inp.value);if(!Number.isFinite(h)||h<0.5||h>8){toast('От 0.5 до 8 ночных часов');inp.value=night.hours;return;}const entries=loadEntries();const e=entries.find(e=>e.date===dateISO&&e.kind==='night');if(e){e.hours=h;saveEntries(entries);refresh();}};
+  inp.onchange=()=>{const h=Number(inp.value);if(!Number.isFinite(h)||h<0.5||h>8){toast('От 0.5 до 8 ночных часов');inp.value=night?.hours??settings.nightDefaultHours;return;}const entries=loadEntries();const e=entries.find(e=>e.date===dateISO&&e.kind==='night');if(e){e.hours=h;saveEntries(entries);refresh();}};
   const list=all.filter(e=>e.date===dateISO&&e.kind!=='night');
   const label=parseISO(dateISO).toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   document.getElementById('day-title').textContent = `Записи · ${label}`;
