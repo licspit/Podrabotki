@@ -848,12 +848,17 @@ function salaryForDate(dateISO){
   return salary;
 }
 
+function computeWorkHours(y,m){
+  const hpd = Math.max(1, Number(settings.hoursPerDay||8));
+  const shortDays = y===2027 ? ({2:[20],4:[30],6:[11],11:[3]}[m+1]||[]) : [];
+  return computeWorkdays(y,m)*hpd-shortDays.filter(d=>isWeekday(y,m,d)&&!isHolidayDay(y,m,d)).length;
+}
 function hourRateForDate(dateISO){
   const y = Number(dateISO.slice(0,4));
   const m = Number(dateISO.slice(5,7)) - 1;
   const wd = Math.max(1, computeWorkdays(y,m));
   const hpd = Math.max(1, Number(settings.hoursPerDay||8));
-  return salaryForDate(dateISO)/(wd*hpd);
+  return salaryForDate(dateISO)/Math.max(1,computeWorkHours(y,m));
 }
 
 // Для краткого показа ставки месяца используем ставку, действующую в его конце.
@@ -1146,7 +1151,7 @@ function renderSettingsHints(){
   const selectedSalary = salaryForDate(state.selectedDate);
   const selectedDateLabel = parseISO(state.selectedDate).toLocaleDateString('ru-RU');
   document.getElementById('workdaysHint').innerHTML =
-    'В '+monthName+' рабочих дней: <b>'+wd+'</b> × '+hpd+' ч = <b>'+(wd*hpd)+' ч</b> нормы. ' +
+    'В '+monthName+' рабочих дней: <b>'+wd+'</b> × '+hpd+' ч с учётом сокращений = <b>'+computeWorkHours(state.year,state.month)+' ч</b> нормы. ' +
     'Оклад на '+selectedDateLabel+': <b>'+fmtMoney(selectedSalary)+' ₽</b>. ' +
     'Считается автоматически по дням недели минус отметки на вкладке «Праздники».';
 
@@ -1466,7 +1471,7 @@ function renderDayDetails(dateISO){
 
   const y = Number(dateISO.slice(0,4)), m = Number(dateISO.slice(5,7))-1, d = Number(dateISO.slice(8,10));
   if(isHolidayDay(y,m,d)){
-    html += `<div class="notice warn"><span class="ic">🎉</span>Праздничный день — подработка в этот день оплачивается ×2. Если в этот день отпуск, день не входит в число оплачиваемых дней отпуска.</div>`;
+    html += `<div class="notice warn"><span class="ic">🎉</span>${isVacationHoliday(y,m,d)?'Праздничный день — подработка оплачивается ×2. День не входит в число оплачиваемых дней отпуска.':'Перенесённый выходной — подработка оплачивается ×2. День входит в число оплачиваемых дней отпуска.'}</div>`;
   }
 
   // Собираем и вставляем HTML один раз: box.innerHTML += (было раньше) пересоздаёт
@@ -1494,7 +1499,7 @@ function renderHolidaysCalendar(y,m){
   for(let i=0;i<startCol;i++){ const d=document.createElement('div'); d.className='cal-day'; d.style.visibility='hidden'; grid.appendChild(d); }
   for(let day=1; day<=n; day++){
     const dow=new Date(y,m,day).getDay();
-    const isWeekend = dow===0 || dow===6;
+    const isWeekend = !isWeekday(y,m,day);
     const btn=document.createElement('button'); btn.className='cal-day';
     if(isWeekend) btn.classList.add('weekend');
     const isHol=arr.includes(day);
