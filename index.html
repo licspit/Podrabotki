@@ -364,6 +364,19 @@ body.no-scroll{overflow:hidden;height:100vh}
   box-shadow:0 8px 24px -8px rgba(0,0,0,.3);white-space:nowrap;}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (min-width:561px){#toast{bottom:24px}}
+ 
+.night-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.night-head h2{margin:0;min-width:0}
+#nightToggle{flex:0 0 34px;width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--bg-soft);color:var(--ink-mut);font-size:21px;line-height:1}
+#nightToggle[aria-pressed="true"]{color:#a78bfa;border-color:#a78bfa;background:rgba(167,139,250,.13)}
+.summary-option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.35}
+.summary-option:last-child{border-bottom:0}
+.summary-option span{min-width:0;flex:1}
+.summary-option input[type="checkbox"]{appearance:none;-webkit-appearance:none;flex:0 0 38px;width:38px;height:22px;min-height:0;padding:0;margin:0;border:1px solid var(--line);border-radius:20px;background:var(--bg-soft);position:relative;box-shadow:none}
+.summary-option input[type="checkbox"]:before{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--ink-mut)}
+.summary-option input[type="checkbox"]:checked{background:var(--accent);border-color:var(--accent)}
+.summary-option input[type="checkbox"]:checked:before{transform:translateX(16px);background:white}
+.pill.night,.entry .ic.night{color:#a78bfa}
 </style>
 </head>
 <body>
@@ -471,12 +484,12 @@ body.no-scroll{overflow:hidden;height:100vh}
         <span><i class="dot" style="background:var(--work)"></i>подработка</span>
         <span><i class="dot" style="background:var(--off)"></i>отгул</span>
         <span><i class="dot" style="background:var(--vac)"></i>отпуск</span>
-        <span><i class="dot" style="background:var(--hol)"></i>праздник</span>
+        <span><i class="dot" style="background:var(--hol)"></i>праздник</span><span><i style="color:#a78bfa;font-style:normal">☾</i>ночная</span>
       </div>
     </div>
 
     <div class="card">
-      <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap"><h2 id="day-title">Записи дня</h2><button class="btn" id="nightToggle" aria-pressed="false">🌙 Ночная</button></div><label id="nightHoursField" class="field" hidden><span class="lbl">Ночных часов (22:00–06:00)</span><input id="nightHours" type="number" min="0.5" max="8" step="0.5"></label>
+      <div class="night-head"><h2 id="day-title">Записи дня</h2><button id="nightToggle" type="button" aria-label="Ночная смена" title="Ночная смена" aria-pressed="false">☾</button></div>
       <div id="day-list"></div>
     </div>
 
@@ -573,7 +586,7 @@ body.no-scroll{overflow:hidden;height:100vh}
       </div>
     </details>
 
-    <details class="card settings-details"><summary>Ночные смены</summary><div class="settings-details-body"><label class="field"><span class="lbl">Доплата, %</span><input id="nightPercent" type="number" min="20" step="1"></label><label class="field"><span class="lbl">Ночных часов по умолчанию</span><input id="nightDefaultHours" type="number" min="0.5" max="8" step="0.5"></label><div class="hint">Изменение процента применяется к новым отметкам.</div></div></details><details class="card settings-details"><summary>Отображение итогов месяца</summary><div class="settings-details-body" id="summaryOptions"></div></details><div class="row" style="margin-top:4px">
+    <details class="card settings-details"><summary><span>Ночные смены</span><span class="settings-summary-meta"><span class="advance-chevron" aria-hidden="true">⌄</span></span></summary><div class="settings-details-body"><label class="field"><span class="lbl">Доплата, %</span><input id="nightPercent" type="number" min="20" step="1"></label><label class="field"><span class="lbl">Ночных часов по умолчанию</span><input id="nightDefaultHours" type="number" min="0.5" max="8" step="0.5"></label><div class="hint">Изменение процента применяется к новым отметкам.</div></div></details><details class="card settings-details"><summary><span>Отображение итогов месяца</span><span class="settings-summary-meta"><span class="advance-chevron" aria-hidden="true">⌄</span></span></summary><div class="settings-details-body" id="summaryOptions"></div></details><div class="row" style="margin-top:4px">
       <button class="btn primary block" id="saveSettings">Сохранить настройки</button>
     </div>
     <div class="row" style="margin-top:10px">
@@ -708,7 +721,7 @@ const settings = Object.assign({}, defaultSettings, loadSettings());
 function nightEntries(y,m){return loadEntries().filter(e=>e.kind==='night'&&e.date.slice(0,7)===ymStr(y,m));}
 function nightPay(list){return list.reduce((sum,e)=>sum+Number(e.hours||0)*hourRateForDate(e.date)*Number(e.percent??20)/100,0);}
 function showSummary(k){return (Array.isArray(settings.summaryFields)?settings.summaryFields:defaultSettings.summaryFields).includes(k);}
-function syncExtraSettings(){document.getElementById('nightPercent').value=settings.nightPercent;document.getElementById('nightDefaultHours').value=settings.nightDefaultHours;document.getElementById('summaryOptions').innerHTML=Object.entries(SUMMARY_FIELDS).map(([k,v])=>`<label class="ot-option"><input type="checkbox" data-summary="${k}" ${showSummary(k)?'checked':''}> ${v}</label>`).join('');}
+function syncExtraSettings(){document.getElementById('nightPercent').value=settings.nightPercent;document.getElementById('nightDefaultHours').value=settings.nightDefaultHours;document.getElementById('summaryOptions').innerHTML=Object.entries(SUMMARY_FIELDS).map(([k,v])=>`<label class="summary-option"><span>${v}</span><input type="checkbox" role="switch" data-summary="${k}" ${showSummary(k)?'checked':''}></label>`).join('');}
 function normalizeSalaryChanges(){
   const source = Array.isArray(settings.salaryChanges) ? settings.salaryChanges : [];
   const byDate = new Map();
@@ -1417,13 +1430,13 @@ function renderHero(){
   const chips = [];
   if(showSummary('base')) chips.push(`<span class="pill"><b>${fmtMoney(t.base)} ₽</b> база</span>`);
   if(showSummary('rate')) chips.push(`<span class="pill"><b>${t.rateLabel}</b> ставка за час</span>`);
-  if(showSummary('work')) chips.push(`<span class="pill work"><b>+${fmtMoney(t.payWork)} ₽</b> подработки</span>`);
-  if(showSummary('off')) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.offDeduction)} ₽</b> отгул</span>`);
-  if(showSummary('advance')) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.advance)} ₽</b> аванс</span>`);
-  const extra={night:fmtMoney(t.payNight)+' ₽',days:t.workdays,hours:computeWorkHours(state.year,state.month)+' ч',workH:fmtHours(t.workH)+' ч',nightCount:t.nightCount,nightH:fmtHours(t.nightH)+' ч',vacDays:t.vacPaidDays,offH:fmtHours(t.offH)+' ч'};
-  Object.entries(extra).forEach(([k,v])=>{if(showSummary(k))chips.push(`<span class="pill">${SUMMARY_FIELDS[k]}: <b>${v}</b></span>`);});
-  chips.push(`<span class="pill">Всего начислено: <b>${fmtMoney(t.totalBeforeAdvance+t.payVac)} ₽</b></span>`);
-  chips.push(`<span class="pill">К выплате с отпускными: <b>${fmtMoney(t.totalPayout)} ₽</b></span>`);
+  if(showSummary('work')&&t.payWork>0) chips.push(`<span class="pill work"><b>+${fmtMoney(t.payWork)} ₽</b> подработки</span>`);
+  if(showSummary('off')&&t.offH>0) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.offDeduction)} ₽</b> отгул</span>`);
+  if(showSummary('advance')&&t.advance>0) chips.push(`<span class="pill bad"><b>−${fmtMoney(t.advance)} ₽</b> аванс</span>`);
+  if(showSummary('night')&&t.nightCount>0)chips.push(`<span class="pill night"><b>+${fmtMoney(t.payNight)} ₽</b> ночные</span>`);
+  const extra={days:t.workdays,hours:computeWorkHours(state.year,state.month)+' ч',workH:fmtHours(t.workH)+' ч',nightCount:t.nightCount,nightH:fmtHours(t.nightH)+' ч',vacDays:t.vacPaidDays,offH:fmtHours(t.offH)+' ч'};
+  Object.entries(extra).forEach(([k,v])=>{if(showSummary(k))chips.push(`<span class="pill"><b>${v}</b> ${SUMMARY_FIELDS[k].toLowerCase()}</span>`);});
+
   document.getElementById('heroBreakdown').innerHTML = chips.join('');
 
   const monthLabel = new Date(state.year,state.month,1)
@@ -1465,18 +1478,17 @@ document.getElementById('saveAdvance').onclick = () => {
 function renderDayDetails(dateISO){
   const box=document.getElementById('day-list');
   const all=loadEntries();const night=all.find(e=>e.date===dateISO&&e.kind==='night');
-  const toggle=document.getElementById('nightToggle'), field=document.getElementById('nightHoursField'), inp=document.getElementById('nightHours');
-  toggle.setAttribute('aria-pressed',String(!!night));toggle.classList.toggle('primary',!!night);field.hidden=!night;field.style.display=night?"":"none";inp.value=night?.hours??settings.nightDefaultHours;
+  const toggle=document.getElementById('nightToggle');
+  toggle.setAttribute('aria-pressed',String(!!night));
   const refresh=()=>{renderDayDetails(dateISO);renderCalendar(state.year,state.month);renderHero();};
   toggle.onclick=()=>{const entries=loadEntries().filter(e=>!(e.date===dateISO&&e.kind==='night'));if(!night)entries.push({id:makeId(),date:dateISO,kind:'night',hours:Number(settings.nightDefaultHours),percent:Number(settings.nightPercent)});saveEntries(entries);refresh();};
-  inp.onchange=()=>{const h=Number(inp.value);if(!Number.isFinite(h)||h<0.5||h>8){toast('От 0.5 до 8 ночных часов');inp.value=night?.hours??settings.nightDefaultHours;return;}const entries=loadEntries();const e=entries.find(e=>e.date===dateISO&&e.kind==='night');if(e){e.hours=h;saveEntries(entries);refresh();}};
   const list=all.filter(e=>e.date===dateISO&&e.kind!=='night');
   const label=parseISO(dateISO).toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   document.getElementById('day-title').textContent = `Записи · ${label}`;
 
   let html;
   if(list.length===0){
-    html = `<div class="empty-note">Записей нет — добавьте смену, отгул или отпуск выше.</div>`;
+    html = night ? "" : `<div class="empty-note">Записей нет — добавьте смену, отгул или отпуск выше.</div>`;
   } else {
     html = list.map(e=>{
       const cls = e.kind==='work'?'work':(e.kind==='offHours'?'off':'vac');
@@ -1503,7 +1515,7 @@ function renderDayDetails(dateISO){
   // Собираем и вставляем HTML один раз: box.innerHTML += (было раньше) пересоздаёт
   // все узлы внутри блока, из-за чего уже навешенные обработчики кнопок ✕ слетали
   // именно в праздничные дни — ровно тот баг, который здесь чинится.
-  if(night)html+=`<div class="notice info">🌙 ${fmtHours(night.hours)} ч · +${fmtMoney(nightPay([night]))} ₽ (${night.percent??20}%)</div>`;
+  if(night)html+=`<div class="entry"><div class="ic night">☾</div><div class="title">Ночная смена</div><div class="hours"><span>${fmtHours(night.hours)} ч</span><span class="earned">+${fmtMoney(nightPay([night]))} ₽</span></div></div>`;
   box.innerHTML = html;
   bindDeleteButtons();
 }
